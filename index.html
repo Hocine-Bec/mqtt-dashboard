@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MQTT Temperature Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2em;
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            font-weight: bold;
+        }
+
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .temperature-display {
+            text-align: center;
+            padding: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 15px;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .temperature-value {
+            font-size: 4em;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+
+        .temperature-label {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .message-log {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .message-log h3 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        .message-item {
+            padding: 10px;
+            background: white;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+
+        .timestamp {
+            color: #666;
+            font-size: 0.8em;
+            margin-bottom: 5px;
+        }
+
+        .no-data {
+            text-align: center;
+            color: #999;
+            padding: 20px;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .temperature-display.updating {
+            animation: pulse 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌡️ MQTT Temperature Dashboard</h1>
+        
+        <div id="status" class="status disconnected">
+            Connecting to server...
+        </div>
+
+        <div class="temperature-display" id="tempDisplay">
+            <div class="temperature-label">Current Temperature</div>
+            <div class="temperature-value" id="tempValue">--°C</div>
+            <div class="temperature-label">Waiting for data...</div>
+        </div>
+
+        <div class="message-log">
+            <h3>📝 Message Log</h3>
+            <div id="messageList">
+                <div class="no-data">No messages yet</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Status element
+        const statusEl = document.getElementById('status');
+        const tempValueEl = document.getElementById('tempValue');
+        const tempDisplayEl = document.getElementById('tempDisplay');
+        const messageListEl = document.getElementById('messageList');
+
+        let messageCount = 0;
+
+        // Create EventSource for SSE
+        const eventSource = new EventSource('/events');
+
+        // Connection opened
+        eventSource.onopen = function() {
+            statusEl.textContent = '✓ Connected to Server';
+            statusEl.className = 'status connected';
+            console.log('Connected to SSE');
+        };
+
+        // Message received
+        eventSource.onmessage = function(event) {
+            const message = event.data;
+            console.log('Received:', message);
+
+            // Update temperature display
+            if (message.includes('Temperature:')) {
+                const temp = message.match(/[\d.]+/)[0];
+                tempValueEl.textContent = temp + '°C';
+                
+                // Add pulse animation
+                tempDisplayEl.classList.add('updating');
+                setTimeout(() => {
+                    tempDisplayEl.classList.remove('updating');
+                }, 500);
+            }
+
+            // Add to message log
+            addMessageToLog(message);
+        };
+
+        // Connection error
+        eventSource.onerror = function(error) {
+            statusEl.textContent = '✗ Connection Lost';
+            statusEl.className = 'status disconnected';
+            console.error('SSE Error:', error);
+        };
+
+        // Add message to log
+        function addMessageToLog(message) {
+            // Remove "no data" message if it exists
+            if (messageCount === 0) {
+                messageListEl.innerHTML = '';
+            }
+
+            messageCount++;
+
+            const messageItem = document.createElement('div');
+            messageItem.className = 'message-item';
+            
+            const timestamp = document.createElement('div');
+            timestamp.className = 'timestamp';
+            timestamp.textContent = new Date().toLocaleTimeString();
+            
+            const content = document.createElement('div');
+            content.textContent = message;
+            
+            messageItem.appendChild(timestamp);
+            messageItem.appendChild(content);
+            
+            // Add to top of list
+            messageListEl.insertBefore(messageItem, messageListEl.firstChild);
+
+            // Keep only last 10 messages
+            if (messageCount > 10) {
+                messageListEl.removeChild(messageListEl.lastChild);
+            }
+        }
+    </script>
+</body>
+</html>
